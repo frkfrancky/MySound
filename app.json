@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Archive Musicale",
+    "slug": "blog-music-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F8F7F2"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.frkfrancky.blogmusic"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F8F7F2"
+      },
+      "package": "com.frkfrancky.blogmusic"
+    },
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "scheme": "blogmusic",
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
