@@ -12,16 +12,15 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import { Asset } from 'expo-asset';
+import AppHeader from '../components/AppHeader';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useLang, gt } from '../context/LangContext';
 import { UI_TRANSLATIONS } from '../data/translations';
 import { findTrack, Lang, Stem } from '../data/music';
-
-const LANGS: Lang[] = ['fr', 'en', 'mg', 'kr'];
 
 // ────────────────────────────────────────────────
 // Helpers
@@ -225,6 +224,7 @@ export default function StudioScreen() {
   const t = UI_TRANSLATIONS[lang];
   const { width } = useWindowDimensions();
   const isDesktop = width >= 680;
+  const isFocused = useIsFocused();
 
   const { albumId, trackId } = useLocalSearchParams<{ albumId: string; trackId: string }>();
   const result = findTrack(albumId ?? '', trackId ?? '');
@@ -241,10 +241,11 @@ export default function StudioScreen() {
 
   const soundsRef   = useRef<Record<string, Audio.Sound>>({});
   const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
+  const retryRef    = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationRef = useRef(result?.track?.duration ?? 180);
 
   useEffect(() => {
-    if (!result) return;
+    if (!result || !isFocused) return;
     // Durée initiale issue des données
     const dataDuration = Math.max(1, result.track.duration);
     durationRef.current = dataDuration;
@@ -254,42 +255,60 @@ export default function StudioScreen() {
     const load = async () => {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
       const newSounds: Record<string, Audio.Sound> = {};
-      let realDurMs: number | null = null;
+      let durFound = false;
+
+      // Valide : fini, > 0, pas NaN.  NaN <= 0 = false en JS → le guard seul ne suffisait pas.
+      const applyRealDuration = (ms: number | undefined | null) => {
+        if (durFound) return;
+        const n = ms ?? 0;
+        if (!Number.isFinite(n) || n <= 0) return;
+        durFound = true;
+        durationRef.current = n / 1000;
+        setDurationMs(n);
+      };
+
+      let firstSound: Audio.Sound | null = null;
 
       for (const stem of result.track.stems) {
         if (stem.audioFile !== null) {
           try {
-            const { sound } = await Audio.Sound.createAsync(stem.audioFile, { shouldPlay: false, volume: 1 });
+            const { sound, status } = await Audio.Sound.createAsync(
+              stem.audioFile,
+              { shouldPlay: false, volume: 1 },
+            );
             newSounds[stem.id] = sound;
-            // Lire la durée réelle depuis le premier stem chargé
-            if (realDurMs === null) {
-              const status = await sound.getStatusAsync();
-              if (status.isLoaded && status.durationMillis != null && status.durationMillis > 0) {
-                realDurMs = status.durationMillis;
-              }
-            }
+            if (!firstSound) firstSound = sound;
+
+            // Chemin synchrone (natif) : durée déjà présente dans le status
+            if (status.isLoaded) applyRealDuration(status.durationMillis);
           } catch (e) {
             console.warn(`Impossible de charger ${stem.id}:`, e);
           }
         }
       }
 
-      // Utiliser la durée réelle de l'audio si disponible
-      if (realDurMs !== null) {
-        durationRef.current = realDurMs / 1000;
-        setDurationMs(realDurMs);
-      }
       soundsRef.current = newSounds;
+
+      // Chemin asynchrone (web) : écouter le premier son, se désabonner dès la durée trouvée
+      if (!durFound && firstSound) {
+        const s = firstSound; // capture pour le callback
+        s.setOnPlaybackStatusUpdate((status) => {
+          if (!status.isLoaded) return;
+          applyRealDuration(status.durationMillis);
+          if (durFound) s.setOnPlaybackStatusUpdate(null); // one-shot
+        });
+      }
     };
     load();
     return () => { cleanup(); };
-  }, [albumId, trackId]);
+  }, [albumId, trackId, isFocused]);
 
-  // Spacebar → play/pause (web seulement)
+  // Spacebar → play/pause (web seulement, uniquement quand la page est active)
   const togglePlayRef = useRef<() => Promise<void>>();
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const handleKey = (e: KeyboardEvent) => {
+      if (!isFocused) return;
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
       if (e.code === 'Space') {
@@ -299,7 +318,7 @@ export default function StudioScreen() {
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [isFocused]);
 
   const cleanup = () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -314,8 +333,11 @@ export default function StudioScreen() {
     useCallback(() => {
       return () => {
         if (timerRef.current) clearInterval(timerRef.current);
-        Object.values(soundsRef.current).forEach((s) => s.pauseAsync().catch(() => {}));
+        const sounds = Object.values(soundsRef.current);
+        soundsRef.current = {};
+        sounds.forEach((s) => s.stopAsync().catch(() => {}).then(() => s.unloadAsync().catch(() => {})));
         setIsPlaying(false);
+        setProgressMs(0);
       };
     }, [])
   );
@@ -398,8 +420,16 @@ export default function StudioScreen() {
     );
   }
 
-  const { track, album } = result;
+  const { track, album, yearEntry } = result;
   const hasAudio = track.audioFile !== null && track.audioFile !== undefined;
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.push({ pathname: '/tracks', params: { albumId: album.id } });
+    }
+  };
   const activeStemCount = track.stems.filter((s) => !mutedStems[s.id]).length;
   const progress        = durationMs > 0 ? progressMs / durationMs : 0;
   const progressPx      = barWidth * progress;
@@ -416,42 +446,18 @@ export default function StudioScreen() {
         <ScreenWrapper>
           <View style={desktop.root}>
 
-            {/* ── TOP BAR : retour + lang + téléchargement ── */}
-            <View style={desktop.topBar}>
-              <TouchableOpacity onPress={() => router.back()} style={desktop.backBtn}>
-                <Ionicons name="arrow-back" size={22} color="#1A1A1A" />
-                <Text style={desktop.backBtnLabel}>{t.back}</Text>
-              </TouchableOpacity>
-
-              <View style={desktop.topRight}>
-                {/* Sélecteur de langue */}
-                <View style={desktop.langRow}>
-                  {LANGS.map((l) => (
-                    <TouchableOpacity
-                      key={l}
-                      onPress={() => setLang(l)}
-                      style={[desktop.langBtn, lang === l && desktop.langBtnActive]}
-                    >
-                      <Text style={[desktop.langBtnText, lang === l && desktop.langBtnTextActive]}>
-                        {l.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                {/* Télécharger */}
-                <TouchableOpacity
-                  onPress={handleDownload}
-                  style={[desktop.downloadBtn, !hasAudio && desktop.downloadBtnDisabled]}
-                  disabled={!hasAudio}
-                >
-                  <Ionicons name="download-outline" size={18} color={hasAudio ? '#1A1A1A' : '#d1d5db'} />
-                  <Text style={[desktop.downloadBtnText, !hasAudio && desktop.downloadBtnTextDisabled]}>
-                    {hasAudio ? t.download : 'N/A'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            {/* ── HEADER ── */}
+            <AppHeader
+              title={t.title}
+              lang={lang}
+              setLang={setLang}
+              crumbs={[
+                { label: t.index, onPress: () => router.push('/') },
+                { label: yearEntry.year, onPress: () => router.push({ pathname: '/albums', params: { year: yearEntry.year } }) },
+                { label: gt(album.title, lang), onPress: () => router.push({ pathname: '/tracks', params: { albumId: album.id } }) },
+                { label: gt(track.name, lang), active: true },
+              ]}
+            />
 
             {/* ── MAIN ROW ── */}
             <View style={desktop.mainRow}>
@@ -545,6 +551,18 @@ export default function StudioScreen() {
                 <Text style={desktop.timeText}>{formatTime(durationMs)}</Text>
               </View>
 
+              {/* Télécharger */}
+              <TouchableOpacity
+                onPress={handleDownload}
+                style={[desktop.downloadBtn, !hasAudio && desktop.downloadBtnDisabled]}
+                disabled={!hasAudio}
+              >
+                <Ionicons name="download-outline" size={18} color={hasAudio ? '#1A1A1A' : '#d1d5db'} />
+                <Text style={[desktop.downloadBtnText, !hasAudio && desktop.downloadBtnTextDisabled]}>
+                  {hasAudio ? t.download : 'N/A'}
+                </Text>
+              </TouchableOpacity>
+
               {/* Studio mode tag */}
               <View style={desktop.studioTag}>
                 <Ionicons name="radio" size={14} color="#a1a1aa" />
@@ -565,32 +583,31 @@ export default function StudioScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenWrapper>
+
+        {/* ── HEADER ── */}
+        <AppHeader
+          title={t.title}
+          lang={lang}
+          setLang={setLang}
+          crumbs={[
+            { label: t.index, onPress: () => router.push('/') },
+            { label: yearEntry.year, onPress: () => router.push({ pathname: '/albums', params: { year: yearEntry.year } }) },
+            { label: gt(album.title, lang), onPress: () => router.push({ pathname: '/tracks', params: { albumId: album.id } }) },
+            { label: gt(track.name, lang), active: true },
+          ]}
+        />
+
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
           {/* ── CARTE LECTEUR (fond sombre) ── */}
           <View style={styles.playerCard}>
-            {/* Close + lang + download */}
+            {/* Close + download */}
             <View style={styles.cardTopRow}>
-              <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
+              <TouchableOpacity onPress={handleBack} style={styles.closeBtn}>
                 <Ionicons name="close" size={24} color="#ffffff" />
               </TouchableOpacity>
 
               <View style={styles.cardTopRight}>
-                {/* Langue */}
-                <View style={styles.langRow}>
-                  {LANGS.map((l) => (
-                    <TouchableOpacity
-                      key={l}
-                      onPress={() => setLang(l)}
-                      style={[styles.langBtn, lang === l && styles.langBtnActive]}
-                    >
-                      <Text style={[styles.langBtnText, lang === l && styles.langBtnTextActive]}>
-                        {l.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
                 {/* Télécharger */}
                 <TouchableOpacity
                   onPress={handleDownload}
@@ -679,7 +696,7 @@ export default function StudioScreen() {
             </View>
 
             {/* Bouton retour */}
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
               <Text style={styles.backBtnText}>{t.back}</Text>
             </TouchableOpacity>
           </View>
@@ -721,27 +738,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  langRow: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  langBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  langBtnActive: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderColor: 'rgba(255,255,255,0.4)',
-  },
-  langBtnText: {
-    fontSize: 11, fontWeight: '900', color: 'rgba(255,255,255,0.45)',
-  },
-  langBtnTextActive: {
-    color: '#ffffff',
   },
   downloadBtn: {
     width: 40, height: 40, borderRadius: 20,
@@ -831,42 +827,6 @@ const desktop = StyleSheet.create({
     flexDirection: 'column',
   },
 
-  // Barre supérieure (retour + lang + téléchargement)
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e4e4e7',
-  },
-  topRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  langRow: {
-    flexDirection: 'row',
-    gap: 5,
-  },
-  langBtn: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#e4e4e7',
-  },
-  langBtnActive: {
-    backgroundColor: '#1A1A1A',
-    borderColor: '#1A1A1A',
-  },
-  langBtnText: {
-    fontSize: 12, fontWeight: '900', color: '#a1a1aa',
-  },
-  langBtnTextActive: {
-    color: '#ffffff',
-  },
   downloadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -887,30 +847,6 @@ const desktop = StyleSheet.create({
   },
   downloadBtnTextDisabled: {
     color: '#d1d5db',
-  },
-
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    backgroundColor: '#ffffff',
-    borderRadius: 28,
-    borderWidth: 1.5,
-    borderColor: '#e4e4e7',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  backBtnLabel: {
-    fontSize: 15,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-    letterSpacing: 2,
-    color: '#1A1A1A',
   },
 
   mainRow: {

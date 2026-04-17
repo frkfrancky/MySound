@@ -6,7 +6,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import AppHeader from '../components/AppHeader';
 import EditorialSlider from '../components/EditorialSlider';
@@ -23,6 +25,8 @@ export default function YearsScreen() {
   const { lang, setLang } = useLang();
   const t = UI_TRANSLATIONS[lang];
   const [activeIndex, setActiveIndex] = useState(0);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 680;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -51,40 +55,43 @@ export default function YearsScreen() {
                 }
                 style={[styles.card, { width: cardSize, height: cardSize }]}
               >
-                {/* Image de couverture (quand disponible) */}
-                {item.coverImage != null && (
-                  <Image
-                    source={item.coverImage}
-                    style={StyleSheet.absoluteFillObject}
-                    resizeMode="cover"
-                  />
+                {item.coverImage == null ? (
+                  <>
+                    {/* Sans image : grande année en filigrane */}
+                    <Text style={[styles.bgYear, { fontSize: cardSize * 0.48 }]}>{item.year}</Text>
+                    {/* Texte en bas avec fond subtil */}
+                    <View style={styles.noImageBody}>
+                      <View style={styles.noImagePill}>
+                        <Text style={[styles.cardLabel, { fontSize: cardSize * 0.038 }]}>{t.timeline}</Text>
+                        <Text style={[styles.cardMeta, { fontSize: cardSize * 0.045 }]}>
+                          {item.albums.length} album{item.albums.length > 1 ? 's' : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    {/* Image plein cadre */}
+                    <Image
+                      source={item.coverImage}
+                      style={{ position: 'absolute', top: 0, left: 0, width: cardSize, height: cardSize }}
+                      resizeMode="cover"
+                    />
+                    {/* Gradient uniquement sous le texte */}
+                    <LinearGradient
+                      colors={['transparent', 'rgba(0,0,0,0.72)']}
+                      style={[styles.textGradient, { height: cardSize * 0.42 }]}
+                    />
+                    <View style={styles.cardBody}>
+                      <Text style={[styles.cardYear, styles.textOnImage, { fontSize: cardSize * 0.16 }]}>
+                        {item.year}
+                      </Text>
+                      <Text style={[styles.cardMeta, styles.textOnImage, { fontSize: cardSize * 0.045 }]}>
+                        {item.albums.length} album{item.albums.length > 1 ? 's' : ''}
+                      </Text>
+                    </View>
+                  </>
                 )}
-                {item.coverImage != null && <View style={styles.imageOverlay} />}
-
-                {/* Filigrane (masqué si image) */}
-                {item.coverImage == null && (
-                  <Text style={[styles.bgYear, { fontSize: cardSize * 0.42 }]}>{item.year}</Text>
-                )}
-
-                <View style={styles.cardBody}>
-                  <Text style={[
-                    styles.cardLabel,
-                    { fontSize: cardSize * 0.038 },
-                    item.coverImage != null && styles.textOnImage,
-                  ]}>{t.timeline}</Text>
-                  <Text style={[
-                    styles.cardYear,
-                    { fontSize: cardSize * 0.22 },
-                    item.coverImage != null && styles.textOnImage,
-                  ]}>{item.year}</Text>
-                  <Text style={[
-                    styles.cardMeta,
-                    { fontSize: cardSize * 0.045 },
-                    item.coverImage != null && styles.textOnImage,
-                  ]}>
-                    {item.albums.length} album{item.albums.length > 1 ? 's' : ''}
-                  </Text>
-                </View>
               </TouchableOpacity>
             )}
           />
@@ -98,10 +105,10 @@ export default function YearsScreen() {
         </View>
 
         {/* ── FOOTER ── */}
-        <View style={styles.footer}>
+        <View style={[styles.footer, isMobile && styles.footerMobile]}>
           <Text style={styles.footerLeft}>{t.footer_tag} // V4.0</Text>
-          <View style={styles.footerRight}>
-            <Text style={styles.footerText}>Instagram · Spotify · Bandcamp</Text>
+          <View style={[styles.footerRight, isMobile && styles.footerRightMobile]}>
+            {!isMobile && <Text style={styles.footerText}>Instagram · Spotify · Bandcamp</Text>}
             {SHOW_ADMIN && (
               <TouchableOpacity onPress={() => router.push('/admin')} style={styles.adminBtn}>
                 <Text style={styles.adminBtnText}>⚙ Admin</Text>
@@ -126,11 +133,10 @@ const styles = StyleSheet.create({
 
   // Carte Année
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f4f4f5',
     borderWidth: 2,
     borderColor: '#1A1A1A',
     justifyContent: 'flex-end',
-    padding: 26,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -138,39 +144,56 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 8,
   },
-  imageOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.42)',
+
+  // Avec image
+  textGradient: {
+    position: 'absolute',
+    bottom: 0, left: 0, right: 0,
+  },
+  cardBody: {
+    padding: 22,
+    gap: 4,
   },
   textOnImage: { color: '#ffffff' },
-  bgYear: {
-    position: 'absolute',
-    fontWeight: '900',
-    fontStyle: 'italic',
-    color: '#1A1A1A',
-    opacity: 0.045,
-    top: '5%',
-    left: '3%',
-  },
-  cardBody: { gap: 4 },
-  cardLabel: {
-    fontWeight: '900',
-    textTransform: 'uppercase',
-    letterSpacing: 4,
-    color: '#a1a1aa',
-  },
   cardYear: {
     fontWeight: '900',
     fontStyle: 'italic',
     textTransform: 'uppercase',
     letterSpacing: -2,
-    lineHeight: undefined,
     color: '#1A1A1A',
   },
   cardMeta: {
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 1.5,
+    color: '#a1a1aa',
+  },
+
+  // Sans image
+  bgYear: {
+    position: 'absolute',
+    fontWeight: '900',
+    fontStyle: 'italic',
+    color: '#1A1A1A',
+    opacity: 0.08,
+    top: '8%',
+    left: '3%',
+  },
+  noImageBody: {
+    padding: 20,
+  },
+  noImagePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 3,
+  },
+  cardLabel: {
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 4,
     color: '#a1a1aa',
   },
 
@@ -194,12 +217,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e4e4e7',
   },
+  footerMobile: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
   footerLeft: {
     fontSize: 12, fontWeight: '900', textTransform: 'uppercase',
     letterSpacing: 3, color: '#1A1A1A', opacity: 0.3,
+    flexShrink: 1,
   },
   footerRight: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
+  },
+  footerRightMobile: {
+    gap: 8,
   },
   footerText: {
     fontSize: 12, fontWeight: '700', textTransform: 'uppercase',

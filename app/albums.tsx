@@ -43,7 +43,7 @@ export default function AlbumsScreen() {
           lang={lang}
           setLang={setLang}
           crumbs={[
-            { label: t.index },
+            { label: t.index, onPress: () => router.push('/') },
             { label: yearEntry.year, active: true },
           ]}
         />
@@ -83,7 +83,7 @@ export default function AlbumsScreen() {
                 {album.coverImage != null && (
                   <Image
                     source={album.coverImage}
-                    style={StyleSheet.absoluteFillObject}
+                    style={{ position: 'absolute', top: 0, left: 0, width: cardSize, height: cardSize }}
                     resizeMode="cover"
                   />
                 )}

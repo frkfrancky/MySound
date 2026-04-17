@@ -44,8 +44,8 @@ export default function TracksScreen() {
           lang={lang}
           setLang={setLang}
           crumbs={[
-            { label: t.index },
-            { label: yearEntry.year },
+            { label: t.index, onPress: () => router.push('/') },
+            { label: yearEntry.year, onPress: () => router.push({ pathname: '/albums', params: { year: yearEntry.year } }) },
             { label: gt(album.title, lang), active: true },
           ]}
         />

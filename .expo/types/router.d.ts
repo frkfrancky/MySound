@@ -6,7 +6,7 @@ export * from 'expo-router';
 declare module 'expo-router' {
   export namespace ExpoRouter {
     export interface __routes<T extends string = string> extends Record<string, unknown> {
-      StaticRoutes: `/` | `/..\components\AppHeader` | `/..\components\ScreenWrapper` | `/..\utils\adminData` | `/..\utils\fileSystem` | `/_sitemap` | `/admin` | `/albums` | `/studio` | `/tracks`;
+      StaticRoutes: `/` | `/_sitemap` | `/admin` | `/albums` | `/studio` | `/tracks`;
       DynamicRoutes: never;
       DynamicRouteTemplate: never;
     }
