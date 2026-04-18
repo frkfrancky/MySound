@@ -55,40 +55,36 @@ interface StemTileProps {
 
 function StemTile({ stem, isMuted, onToggle, lang, tileSize }: StemTileProps) {
   const name = gt(stem.name, lang as any);
+  const unavailable = stem.audioFile === null;
   return (
     <Pressable
-      onPress={onToggle}
+      onPress={unavailable ? undefined : onToggle}
       style={({ pressed }) => [
         tileStyles.tile,
         { width: tileSize, height: tileSize * 0.85 },
-        isMuted ? tileStyles.tileMuted : { backgroundColor: stem.color + '22', borderColor: stem.color },
-        pressed && tileStyles.tilePressed,
+        unavailable
+          ? tileStyles.tileUnavailable
+          : isMuted ? tileStyles.tileMuted : { backgroundColor: stem.color + '22', borderColor: stem.color },
+        !unavailable && pressed && tileStyles.tilePressed,
       ]}
     >
-      {/* Indicateur couleur en haut */}
-      <View style={[tileStyles.topBar, { backgroundColor: isMuted ? '#e4e4e7' : stem.color }]} />
-
-      {/* Icône */}
+      <View style={[tileStyles.topBar, { backgroundColor: unavailable ? '#e4e4e7' : isMuted ? '#e4e4e7' : stem.color }]} />
       <View style={tileStyles.iconWrap}>
         <Ionicons
           name={stem.icon as any}
           size={tileSize * 0.18}
-          color={isMuted ? '#9ca3af' : stem.color}
+          color={unavailable ? '#d1d5db' : isMuted ? '#9ca3af' : stem.color}
         />
       </View>
-
-      {/* Nom */}
       <Text
-        style={[tileStyles.name, isMuted && tileStyles.nameMuted, { fontSize: tileSize * 0.13 }]}
+        style={[tileStyles.name, (isMuted || unavailable) && tileStyles.nameMuted, { fontSize: tileSize * 0.13 }]}
         numberOfLines={1}
       >
         {name}
       </Text>
-
-      {/* Statut */}
-      <View style={[tileStyles.badge, isMuted ? tileStyles.badgeMuted : { backgroundColor: stem.color }]}>
-        <Text style={[tileStyles.badgeText, isMuted && tileStyles.badgeTextMuted]}>
-          {isMuted ? 'OFF' : 'ON'}
+      <View style={[tileStyles.badge, unavailable ? tileStyles.badgeUnavailable : isMuted ? tileStyles.badgeMuted : { backgroundColor: stem.color }]}>
+        <Text style={[tileStyles.badgeText, (isMuted || unavailable) && tileStyles.badgeTextMuted]}>
+          {unavailable ? 'N/A' : isMuted ? 'OFF' : 'ON'}
         </Text>
       </View>
     </Pressable>
@@ -111,6 +107,11 @@ const tileStyles = StyleSheet.create({
     backgroundColor: '#f4f4f5',
     borderColor: '#e4e4e7',
     opacity: 0.6,
+  },
+  tileUnavailable: {
+    backgroundColor: '#f9fafb',
+    borderColor: '#e4e4e7',
+    opacity: 0.45,
   },
   tilePressed: {
     transform: [{ scale: 0.95 }],
@@ -141,6 +142,9 @@ const tileStyles = StyleSheet.create({
   badgeMuted: {
     backgroundColor: '#e4e4e7',
   },
+  badgeUnavailable: {
+    backgroundColor: '#e4e4e7',
+  },
   badgeText: {
     fontSize: 10,
     fontWeight: '900',
@@ -167,24 +171,25 @@ interface StemRowProps {
 
 function StemRow({ stem, isMuted, onToggle, lang, albumColor }: StemRowProps) {
   const name = gt(stem.name, lang as any);
+  const unavailable = stem.audioFile === null;
   return (
     <Pressable
-      onPress={onToggle}
+      onPress={unavailable ? undefined : onToggle}
       style={({ pressed }) => [
         rowStyles.container,
-        isMuted && rowStyles.containerMuted,
-        pressed && rowStyles.containerPressed,
+        (isMuted || unavailable) && rowStyles.containerMuted,
+        !unavailable && pressed && rowStyles.containerPressed,
       ]}
     >
       <View style={rowStyles.left}>
-        <View style={[rowStyles.colorDot, { backgroundColor: isMuted ? '#d1d5db' : stem.color }]} />
-        <View style={[rowStyles.iconBox, isMuted ? rowStyles.iconBoxMuted : rowStyles.iconBoxActive]}>
-          <Ionicons name={stem.icon as any} size={16} color={isMuted ? '#9ca3af' : albumColor} />
+        <View style={[rowStyles.colorDot, { backgroundColor: unavailable ? '#e4e4e7' : isMuted ? '#d1d5db' : stem.color }]} />
+        <View style={[rowStyles.iconBox, (isMuted || unavailable) ? rowStyles.iconBoxMuted : rowStyles.iconBoxActive]}>
+          <Ionicons name={stem.icon as any} size={16} color={(isMuted || unavailable) ? '#9ca3af' : albumColor} />
         </View>
-        <Text style={[rowStyles.name, isMuted && rowStyles.nameMuted]}>{name}</Text>
+        <Text style={[rowStyles.name, (isMuted || unavailable) && rowStyles.nameMuted]}>{name}</Text>
       </View>
-      <Text style={[rowStyles.status, isMuted ? rowStyles.statusOff : rowStyles.statusOn]}>
-        {isMuted ? 'OFF' : 'ON'}
+      <Text style={[rowStyles.status, (!isMuted && !unavailable) ? rowStyles.statusOn : rowStyles.statusOff]}>
+        {unavailable ? 'N/A' : isMuted ? 'OFF' : 'ON'}
       </Text>
     </Pressable>
   );

@@ -29,6 +29,7 @@ import {
 import {
   isFileSystemSupported, hasAssetsDir, getAssetsDirName,
   selectAssetsDir, writeAudioFile, writeImageFile, pickFile,
+  imageExists, audioExists,
 } from '../utils/fileSystem';
 
 // ── Types de navigation ───────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ function emptyML() { return { fr: '', en: '', mg: '', kr: '' }; }
 
 // ── Champ fichier avec bouton d'import ────────────────────────────────────────
 
-type FileStatus = null | 'picking' | 'writing' | 'ok' | 'error';
+type FileStatus = null | 'picking' | 'writing' | 'ok' | 'error' | 'nodir';
 
 function AudioFileField({ label, value, onChange, suggestedPath }: {
   label: string;
@@ -98,7 +99,7 @@ function AudioFileField({ label, value, onChange, suggestedPath }: {
       setStatus(ok ? 'ok' : 'error');
       if (ok) setTimeout(() => setStatus(null), 3000);
     } else {
-      setStatus(null);
+      setStatus('nodir');
     }
   };
 
@@ -163,7 +164,7 @@ function ImageFileField({ label, value, onChange, suggestedPath }: {
       setStatus(ok ? 'ok' : 'error');
       if (ok) setTimeout(() => setStatus(null), 3000);
     } else {
-      setStatus(null);
+      setStatus('nodir');
     }
   };
 
@@ -203,6 +204,7 @@ function FileStatusLine({ status, dir, noDir }: { status: FileStatus; dir: strin
   if (status === 'writing') return <Text style={fff.hint}>Copie en cours…</Text>;
   if (status === 'ok')      return <Text style={[fff.hint, fff.hintOk]}>✓ Copié dans assets/{dir}/</Text>;
   if (status === 'error')   return <Text style={[fff.hint, fff.hintErr]}>✗ Erreur — vérifiez les permissions</Text>;
+  if (status === 'nodir')   return <Text style={[fff.hint, fff.hintErr]}>⚠ Fichier NON copié — connectez d'abord le dossier assets/ (bouton en haut)</Text>;
   if (noDir && Platform.OS === 'web' && isFileSystemSupported()) {
     return <Text style={fff.hint}>Connectez le dossier assets/ pour copier automatiquement</Text>;
   }
@@ -467,22 +469,24 @@ function StemCard({ stem, albumId, trackId, isOpen, onToggle, onChange, onRemove
 }) {
   return (
     <View style={sc.card}>
-      <TouchableOpacity onPress={onToggle} style={sc.row} activeOpacity={0.7}>
-        <View style={[sc.iconBadge, { backgroundColor: stem.color || '#3b82f6' }]}>
-          <Ionicons name={(stem.icon || 'musical-note') as any} size={16} color="#ffffff" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={sc.name}>{stem.name?.fr || stem.id || '—'}</Text>
-          <Text style={sc.meta}>
-            {stem.id || '…'} · {stem.audioFile ? '✓ audio' : '○ manquant'}
-          </Text>
-        </View>
+      <View style={sc.row}>
+        <TouchableOpacity onPress={onToggle} style={sc.rowToggle} activeOpacity={0.7}>
+          <View style={[sc.iconBadge, { backgroundColor: stem.color || '#3b82f6' }]}>
+            <Ionicons name={(stem.icon || 'musical-note') as any} size={16} color="#ffffff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={sc.name}>{stem.name?.fr || stem.id || '—'}</Text>
+            <Text style={sc.meta}>
+              {stem.id || '…'} · {stem.audioFile ? '✓ audio' : '○ manquant'}
+            </Text>
+          </View>
+          <Text style={sc.chevron}>{isOpen ? '▴' : '▾'}</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={onRemove} style={sc.removeBtn}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="trash-outline" size={14} color="#ef4444" />
         </TouchableOpacity>
-        <Text style={sc.chevron}>{isOpen ? '▴' : '▾'}</Text>
-      </TouchableOpacity>
+      </View>
 
       {isOpen && (
         <View style={sc.body}>
@@ -539,13 +543,18 @@ function TrackDetailView({ data, yearIdx, albumIdx, trackIdx, onSave, onBack, on
   };
 
   const removeStem = (idx: number) => {
-    Alert.alert('Supprimer', 'Supprimer ce stem ?', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: () => {
-        setStems(prev => prev.filter((_, i) => i !== idx));
-        setOpenIdx(prev => prev === idx ? null : prev !== null && prev > idx ? prev - 1 : prev);
-      }},
-    ]);
+    const doRemove = () => {
+      setStems(prev => prev.filter((_, i) => i !== idx));
+      setOpenIdx(prev => prev === idx ? null : prev !== null && prev > idx ? prev - 1 : prev);
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Supprimer ce stem ?')) doRemove();
+    } else {
+      Alert.alert('Supprimer', 'Supprimer ce stem ?', [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Supprimer', style: 'destructive', onPress: doRemove },
+      ]);
+    }
   };
 
   const audioOk   = draftAudio.trim().length > 0;
@@ -850,8 +859,38 @@ export default function AdminScreen() {
   };
 
   // Export
-  const handleExport = () => {
-    const ts = generateTypeScript(data);
+  const handleExport = async () => {
+    const verifiedImages = new Set<string>();
+    const verifiedAudio = new Set<string>();
+
+    if (hasAssetsDir()) {
+      // Collecter et vérifier les images
+      const imagePaths: string[] = [];
+      for (const year of data) {
+        if (year.coverImage) imagePaths.push(year.coverImage);
+        for (const album of year.albums) {
+          if (album.coverImage) imagePaths.push(album.coverImage);
+        }
+      }
+      // Collecter et vérifier les fichiers audio
+      const audioPaths: string[] = [];
+      for (const year of data) {
+        for (const album of year.albums) {
+          for (const track of album.tracks) {
+            if (track.audioFile) audioPaths.push(track.audioFile);
+            for (const stem of track.stems) {
+              if (stem.audioFile) audioPaths.push(stem.audioFile);
+            }
+          }
+        }
+      }
+      await Promise.all([
+        ...imagePaths.map(async (p) => { if (await imageExists(p)) verifiedImages.add(p); }),
+        ...audioPaths.map(async (p) => { if (await audioExists(p)) verifiedAudio.add(p); }),
+      ]);
+    }
+
+    const ts = generateTypeScript(data, verifiedImages, verifiedAudio);
     const ok = downloadText('music.ts', ts);
     if (!ok) {
       Alert.alert('Export non disponible', 'Disponible sur le web uniquement. Code affiché dans la console.');
@@ -861,32 +900,35 @@ export default function AdminScreen() {
 
   // Reset
   const handleReset = () => {
-    Alert.alert(
-      'Réinitialiser',
-      'Recharger les données statiques ? Toutes les modifications seront perdues.',
-      [
+    const doReset = () => { setData(resetAdminData()); setView({ mode: 'list' }); };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Réinitialiser ? Toutes les modifications seront perdues.')) doReset();
+    } else {
+      Alert.alert('Réinitialiser', 'Recharger les données statiques ? Toutes les modifications seront perdues.', [
         { text: 'Annuler', style: 'cancel' },
-        { text: 'Réinitialiser', style: 'destructive', onPress: () => {
-          setData(resetAdminData());
-          setView({ mode: 'list' });
-        }},
-      ],
-    );
+        { text: 'Réinitialiser', style: 'destructive', onPress: doReset },
+      ]);
+    }
   };
 
   // Delete
   const handleDelete = (yIdx: number, aIdx?: number, tIdx?: number) => {
     const label = tIdx !== undefined ? 'cette piste' : aIdx !== undefined ? 'cet album' : 'cette année';
-    Alert.alert('Supprimer', `Supprimer ${label} ?`, [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: () => {
-        const next = JSON.parse(JSON.stringify(data)) as AdminYear[];
-        if (tIdx !== undefined && aIdx !== undefined)   next[yIdx].albums[aIdx].tracks.splice(tIdx, 1);
-        else if (aIdx !== undefined)                    next[yIdx].albums.splice(aIdx, 1);
-        else                                            next.splice(yIdx, 1);
-        mutate(next);
-      }},
-    ]);
+    const doDelete = () => {
+      const next = JSON.parse(JSON.stringify(data)) as AdminYear[];
+      if (tIdx !== undefined && aIdx !== undefined)   next[yIdx].albums[aIdx].tracks.splice(tIdx, 1);
+      else if (aIdx !== undefined)                    next[yIdx].albums.splice(aIdx, 1);
+      else                                            next.splice(yIdx, 1);
+      mutate(next);
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Supprimer ${label} ?`)) doDelete();
+    } else {
+      Alert.alert('Supprimer', `Supprimer ${label} ?`, [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Supprimer', style: 'destructive', onPress: doDelete },
+      ]);
+    }
   };
 
   // Sauvegarde formulaires
@@ -1192,7 +1234,8 @@ const sc = StyleSheet.create({
     backgroundColor: '#ffffff', borderRadius: 12,
     borderWidth: 1.5, borderColor: '#e4e4e7', marginBottom: 8, overflow: 'hidden',
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: 10 },
+  rowToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   iconBadge: {
     width: 36, height: 36, borderRadius: 10,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
@@ -1200,8 +1243,9 @@ const sc = StyleSheet.create({
   name: { fontSize: 14, fontWeight: '800', color: '#1A1A1A' },
   meta: { fontSize: 11, color: '#a1a1aa', marginTop: 2 },
   removeBtn: {
-    width: 28, height: 28, borderRadius: 6,
+    width: 32, height: 32, borderRadius: 8,
     backgroundColor: '#fff1f2', alignItems: 'center', justifyContent: 'center',
+    flexShrink: 0,
   },
   chevron: { fontSize: 10, color: '#a1a1aa', width: 12, textAlign: 'center' },
   body: { padding: 14, borderTopWidth: 1, borderTopColor: '#f4f4f5', backgroundColor: '#fafafa' },

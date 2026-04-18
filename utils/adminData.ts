@@ -127,12 +127,14 @@ function ml(obj: Record<string, string>, indent = 8): string {
   const sp = ' '.repeat(indent);
   return `{ fr: ${q(obj.fr || '')}, en: ${q(obj.en || '')}, mg: ${q(obj.mg || '')}, kr: ${q(obj.kr || '')} }`;
 }
-function audioRequire(path: string | null, prefix: string): string {
-  if (!path) return 'null';
-  return `require('${prefix}${path}')`;
-}
 
-export function generateTypeScript(data: AdminYear[]): string {
+export function generateTypeScript(
+  data: AdminYear[],
+  verifiedImages: Set<string>,
+  verifiedAudio: Set<string>,
+): string {
+  const imgOk = (path: string | null) => !!path && verifiedImages.has(path);
+  const audioOk = (path: string | null) => !!path && verifiedAudio.has(path);
   const lines: string[] = [];
   lines.push(`// ============================================================`);
   lines.push(`// BASE DE DONNÉES — ARCHIVE MUSICALE`);
@@ -167,13 +169,10 @@ export function generateTypeScript(data: AdminYear[]): string {
   for (const year of data) {
     lines.push(`  {`);
     lines.push(`    year: ${q(year.year)},`);
-    lines.push(`    coverImage: ${audioRequire(year.coverImage, `'../assets/images/`).replace("require('../assets/images/", "require('../assets/images/")},`);
-    // Fix: year coverImage path
-    const yearCover = year.coverImage
+    const yearCover = imgOk(year.coverImage)
       ? `require('../assets/images/${year.coverImage}')`
       : 'null';
-    // Replace the last added line
-    lines[lines.length - 1] = `    coverImage: ${yearCover},`;
+    lines.push(`    coverImage: ${yearCover},`);
     lines.push(`    albums: [`);
 
     for (const album of year.albums) {
@@ -182,7 +181,7 @@ export function generateTypeScript(data: AdminYear[]): string {
       lines.push(`        title:    ${ml(album.title)},`);
       lines.push(`        category: ${ml(album.category)},`);
       lines.push(`        color: ${q(album.color)},`);
-      lines.push(`        coverImage: ${album.coverImage ? `require('../assets/images/${album.coverImage}')` : 'null'},`);
+      lines.push(`        coverImage: ${imgOk(album.coverImage) ? `require('../assets/images/${album.coverImage}')` : 'null'},`);
       lines.push(`        tracks: [`);
 
       for (const track of album.tracks) {
@@ -191,10 +190,10 @@ export function generateTypeScript(data: AdminYear[]): string {
         lines.push(`            name: ${ml(track.name)},`);
         lines.push(`            bpm: ${track.bpm}, key: ${q(track.key)}, duration: ${track.duration},`);
         lines.push(`            description: ${ml(track.description)},`);
-        lines.push(`            audioFile: ${track.audioFile ? `require('../assets/audio/${track.audioFile}')` : 'null'},`);
+        lines.push(`            audioFile: ${audioOk(track.audioFile) ? `require('../assets/audio/${track.audioFile}')` : 'null'},`);
         lines.push(`            stems: [`);
         for (const stem of track.stems) {
-          lines.push(`              { id: ${q(stem.id)}, name: ${ml(stem.name)}, color: ${q(stem.color)}, icon: ${q(stem.icon)}, audioFile: ${stem.audioFile ? `require('../assets/audio/${stem.audioFile}')` : 'null'} },`);
+          lines.push(`              { id: ${q(stem.id)}, name: ${ml(stem.name)}, color: ${q(stem.color)}, icon: ${q(stem.icon)}, audioFile: ${audioOk(stem.audioFile) ? `require('../assets/audio/${stem.audioFile}')` : 'null'} },`);
         }
         lines.push(`            ],`);
         lines.push(`          },`);

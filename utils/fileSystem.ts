@@ -57,6 +57,40 @@ export function clearAssetsDir(): void {
   _assetsDir = null;
 }
 
+/** Vérifie si un fichier image existe dans assets/images/<relativePath> */
+export async function imageExists(relativePath: string): Promise<boolean> {
+  if (!_assetsDir) return false;
+  try {
+    const parts = `images/${relativePath}`.split('/');
+    const filename = parts.pop()!;
+    let dir: FileSystemDirectoryHandle = _assetsDir;
+    for (const part of parts) {
+      dir = await dir.getDirectoryHandle(part);
+    }
+    await dir.getFileHandle(filename);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Vérifie si un fichier audio existe dans assets/audio/<relativePath> */
+export async function audioExists(relativePath: string): Promise<boolean> {
+  if (!_assetsDir) return false;
+  try {
+    const parts = `audio/${relativePath}`.split('/');
+    const filename = parts.pop()!;
+    let dir: FileSystemDirectoryHandle = _assetsDir;
+    for (const part of parts) {
+      dir = await dir.getDirectoryHandle(part);
+    }
+    await dir.getFileHandle(filename);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ─── Helpers internes ────────────────────────────────────────────────────────
 
 async function mkdirp(
