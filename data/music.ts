@@ -1,6 +1,6 @@
 // ============================================================
 // BASE DE DONNÉES — ARCHIVE MUSICALE
-// Généré le 18/04/2026 10:30:46
+// Généré le 20/04/2026 03:20:22
 // ============================================================
 // Pour ajouter un fichier audio  : audioFile: require('../assets/audio/[albumId]/[trackId]-full.mp3')
 // Pour ajouter un stem           : audioFile: require('../assets/audio/[albumId]/[trackId]-[stemId].mp3')
@@ -77,6 +77,19 @@ export const MUSIC_DATA: YearEntry[] = [
               { id: 's2', name: { fr: 'Flute', en: 'Flute', mg: 'Flute', kr: '플루트' }, color: '#60a5fa', icon: 'musical-note', audioFile: require('../assets/audio/alb-26-1/t3-s2.mp3') },
               { id: 's3', name: { fr: 'string', en: 'string', mg: 'string', kr: '스트링' }, color: '#6366f1', icon: 'radio', audioFile: require('../assets/audio/alb-26-1/t3-s3.mp3') },
               { id: 'yqdfl0', name: { fr: 'bass', en: 'bass', mg: 'bass', kr: '베이스' }, color: '#3b82f6', icon: 'headset', audioFile: require('../assets/audio/alb-26-1/t3-yqdfl0.mp3') },
+            ],
+          },
+          {
+            id: 't222scm',
+            name: { fr: 'Jeu 4', en: 'Jeu 4', mg: 'Jeu 4', kr: '게임 4' },
+            bpm: 125, key: 'G', duration: 17,
+            description: { fr: '', en: '', mg: '', kr: '' },
+            audioFile: require('../assets/audio/alb-26-1/t222scm-full.mp3'),
+            stems: [
+              { id: 'w1lcxi', name: { fr: 'melodie', en: 'melodie', mg: 'melodie', kr: '선율' }, color: '#1A1A1A', icon: 'pulse', audioFile: require('../assets/audio/alb-26-1/t222scm-w1lcxi.mp3') },
+              { id: '7chqyp', name: { fr: 'chords ', en: 'chords ', mg: 'chords ', kr: '코드 ' }, color: '#8b5cf6', icon: 'musical-notes', audioFile: require('../assets/audio/alb-26-1/t222scm-7chqyp.mp3') },
+              { id: 'hf24jc', name: { fr: 'bass', en: 'bass', mg: 'bass', kr: '베이스' }, color: '#ef4444', icon: 'headset', audioFile: require('../assets/audio/alb-26-1/t222scm-hf24jc.mp3') },
+              { id: '3f0zh4', name: { fr: 'drums', en: 'drums', mg: 'drums', kr: '타악기' }, color: '#059669', icon: 'layers', audioFile: require('../assets/audio/alb-26-1/t222scm-3f0zh4.mp3') },
             ],
           },
         ],
@@ -189,30 +202,6 @@ export const MUSIC_DATA: YearEntry[] = [
               { id: 's2', name: { fr: 'Drum', en: 'Drum', mg: 'Drum', kr: '드럼' }, color: '#f97316', icon: 'radio', audioFile: require('../assets/audio/alb-23-1/t1-s2.mp3') },
               { id: 's3', name: { fr: 'bass', en: 'bass', mg: 'bass', kr: '베이스' }, color: '#fb923c', icon: 'headset', audioFile: require('../assets/audio/alb-23-1/t1-s3.mp3') },
               { id: 's4', name: { fr: 'vocal', en: 'vocal', mg: 'vocal', kr: '목소리의' }, color: '#c2410c', icon: 'mic', audioFile: require('../assets/audio/alb-23-1/t1-s4.mp3') },
-            ],
-          },
-          {
-            id: 't2',
-            name: { fr: 'Overload', en: 'Overload', mg: 'Fahafenoana', kr: '과부하' },
-            bpm: 152, key: 'Cm', duration: 320,
-            description: { fr: 'Saturation totale et tension maximale du dancefloor.', en: 'Total saturation and maximum dancefloor tension.', mg: 'Fahatanterahan\'ny feno sy ny hafainganam-po.', kr: '댄스플로어의 완전한 포화와 최대 긴장.' },
-            audioFile: null,
-            stems: [
-              { id: 's1', name: { fr: 'Kick', en: 'Kick', mg: 'Daka', kr: '킥' }, color: '#c2410c', icon: 'radio', audioFile: null },
-              { id: 's2', name: { fr: 'Synth', en: 'Synth', mg: 'Synthe', kr: '신스' }, color: '#f97316', icon: 'flash', audioFile: null },
-              { id: 's3', name: { fr: 'FX', en: 'FX', mg: 'FX', kr: '효과음' }, color: '#fed7aa', icon: 'water', audioFile: null },
-            ],
-          },
-          {
-            id: 't3',
-            name: { fr: 'Réseau', en: 'Network', mg: 'Tambajotra', kr: '네트워크' },
-            bpm: 138, key: 'G', duration: 280,
-            description: { fr: 'Interconnexion de motifs rythmiques en boucle.', en: 'Interconnected rhythmic patterns in loop.', mg: 'Fifandraisana amin\'ny rindran-kira miverimberina.', kr: '루프에서 상호 연결된 리듬 패턴.' },
-            audioFile: null,
-            stems: [
-              { id: 's1', name: { fr: 'Percus', en: 'Perc', mg: 'Percussion', kr: '퍼커션' }, color: '#ea580c', icon: 'radio', audioFile: null },
-              { id: 's2', name: { fr: 'Basse', en: 'Bass', mg: 'Basy', kr: '베이스' }, color: '#f97316', icon: 'musical-notes', audioFile: null },
-              { id: 's3', name: { fr: 'Lead', en: 'Lead', mg: 'Fitarihana', kr: '리드' }, color: '#fdba74', icon: 'flash', audioFile: null },
             ],
           },
         ],

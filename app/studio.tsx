@@ -20,7 +20,7 @@ import AppHeader from '../components/AppHeader';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useLang, gt } from '../context/LangContext';
 import { UI_TRANSLATIONS } from '../data/translations';
-import { findTrack, Lang, Stem } from '../data/music';
+import { findTrack, Stem } from '../data/music';
 
 // ────────────────────────────────────────────────
 // Helpers
@@ -236,6 +236,7 @@ export default function StudioScreen() {
 
   // ── État lecteur ──
   const [isPlaying, setIsPlaying]     = useState(false);
+  const [isLooping, setIsLooping]     = useState(true);
   const [mutedStems, setMutedStems]   = useState<Record<string, boolean>>({});
   const [progressMs, setProgressMs]   = useState(0);
   const [barWidth, setBarWidth]       = useState(1);
@@ -246,8 +247,11 @@ export default function StudioScreen() {
 
   const soundsRef   = useRef<Record<string, Audio.Sound>>({});
   const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const retryRef    = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationRef = useRef(result?.track?.duration ?? 180);
+  const progressRef = useRef(0);       // miroir de progressMs sans stale closure
+  const isLoopingRef = useRef(true);   // idem pour isLooping
+
+  useEffect(() => { isLoopingRef.current = isLooping; }, [isLooping]);
 
   useEffect(() => {
     if (!result || !isFocused) return;
@@ -256,6 +260,7 @@ export default function StudioScreen() {
     durationRef.current = dataDuration;
     setDurationMs(dataDuration * 1000);
     setProgressMs(0);
+    progressRef.current = 0;
 
     const load = async () => {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
@@ -353,18 +358,28 @@ export default function StudioScreen() {
       for (const s of Object.values(soundsRef.current)) await s.pauseAsync().catch(() => {});
       setIsPlaying(false);
     } else {
-      if (progressMs >= durationRef.current * 1000) await seekTo(0);
+      if (progressRef.current >= durationRef.current * 1000) await seekTo(0);
       for (const s of Object.values(soundsRef.current)) await s.playAsync().catch(() => {});
       timerRef.current = setInterval(() => {
-        setProgressMs((prev) => {
-          const next = prev + 100;
-          if (next >= durationRef.current * 1000) {
+        const next = progressRef.current + 100;
+        const endMs = durationRef.current * 1000;
+        if (next >= endMs) {
+          if (isLoopingRef.current) {
+            progressRef.current = 0;
+            setProgressMs(0);
+            const sounds = Object.values(soundsRef.current);
+            Promise.all(sounds.map(s => s.setPositionAsync(0).catch(() => {})))
+              .then(() => Promise.all(sounds.map(s => s.playAsync().catch(() => {}))));
+          } else {
             clearInterval(timerRef.current!);
+            progressRef.current = endMs;
+            setProgressMs(endMs);
             setIsPlaying(false);
-            return durationRef.current * 1000;
           }
-          return next;
-        });
+        } else {
+          progressRef.current = next;
+          setProgressMs(next);
+        }
       }, 100);
       setIsPlaying(true);
     }
@@ -404,6 +419,7 @@ export default function StudioScreen() {
   const seekTo = async (ratio: number) => {
     const clamped = Math.max(0, Math.min(ratio, 1));
     const newMs   = Math.round(clamped * durationRef.current * 1000);
+    progressRef.current = newMs;
     setProgressMs(newMs);
     for (const s of Object.values(soundsRef.current)) await s.setPositionAsync(newMs).catch(() => {});
   };
@@ -411,8 +427,11 @@ export default function StudioScreen() {
   const toggleMute = async (stemId: string) => {
     const nowMuted = !mutedStems[stemId];
     setMutedStems((prev) => ({ ...prev, [stemId]: nowMuted }));
-    if (soundsRef.current[stemId]) {
-      await soundsRef.current[stemId].setVolumeAsync(nowMuted ? 0 : 1).catch(() => {});
+    const sound = soundsRef.current[stemId];
+    if (sound) {
+      // Uniquement changer le volume — le son joue toujours en arrière-plan (vol=0),
+      // donc la tête de lecture est déjà synchronisée avec les autres couches.
+      await sound.setVolumeAsync(nowMuted ? 0 : 1).catch(() => {});
     }
   };
 
@@ -556,6 +575,14 @@ export default function StudioScreen() {
                 <Text style={desktop.timeText}>{formatTime(durationMs)}</Text>
               </View>
 
+              {/* Boucle */}
+              <TouchableOpacity
+                onPress={() => setIsLooping(v => !v)}
+                style={[desktop.loopBtn, isLooping && desktop.loopBtnActive]}
+              >
+                <Ionicons name="repeat" size={18} color={isLooping ? '#ffffff' : '#a1a1aa'} />
+              </TouchableOpacity>
+
               {/* Télécharger */}
               <TouchableOpacity
                 onPress={handleDownload}
@@ -613,6 +640,14 @@ export default function StudioScreen() {
               </TouchableOpacity>
 
               <View style={styles.cardTopRight}>
+                {/* Boucle */}
+                <TouchableOpacity
+                  onPress={() => setIsLooping(v => !v)}
+                  style={[styles.loopBtn, isLooping && styles.loopBtnActive]}
+                >
+                  <Ionicons name="repeat" size={16} color={isLooping ? '#ffffff' : 'rgba(255,255,255,0.45)'} />
+                </TouchableOpacity>
+
                 {/* Télécharger */}
                 <TouchableOpacity
                   onPress={handleDownload}
@@ -743,6 +778,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  loopBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  loopBtnActive: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.5)',
   },
   downloadBtn: {
     width: 40, height: 40, borderRadius: 20,
@@ -998,6 +1043,21 @@ const desktop = StyleSheet.create({
     fontWeight: '700',
     color: '#a1a1aa',
     flexShrink: 0,
+  },
+  loopBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f4f4f5',
+    borderWidth: 1.5,
+    borderColor: '#e4e4e7',
+    flexShrink: 0,
+  },
+  loopBtnActive: {
+    backgroundColor: '#1A1A1A',
+    borderColor: '#1A1A1A',
   },
   studioTag: {
     flexDirection: 'row',
